@@ -48,7 +48,10 @@ from aiogram.types import (
     Message,
     ReactionTypeEmoji,
 )
-from shazamio import Shazam
+import hashlib
+import hmac
+import struct
+import uuid
 
 # ============================================================================
 # .env faylini o'qish (qo'shimcha kutubxona kerak emas)
@@ -121,6 +124,51 @@ def _read_tokens():
 TOKENS = _read_tokens()
 
 dp = Dispatcher()
+
+
+# ============================================================================
+# Shazam API (shazamio o'rniga — Python 3.13 bilan muvofiqligi uchun)
+# ============================================================================
+class Shazam:
+    """Shazam APIga to'g'ridan-to'g'ri HTTP so'rov yuboradi."""
+
+    _URL = "https://api.shazam.com/discovery/v5/recognizeByFile"
+    _HEADERS = {
+        "Content-Type": "application/octet-stream",
+        "User-Agent": "Shazam/3.44.0 CFNetwork/1240.0.4 Darwin/20.6.0",
+    }
+
+    @staticmethod
+    def _build_query() -> dict:
+        return {
+            "referrer": "https://www.shazam.com/",
+            "test": "false",
+            "nsid": str(uuid.uuid4()),
+            "songc": "5",
+            "timezone": "Europe/Moscow",
+        }
+
+    async def recognize(self, path: str):
+        """Fayl yo'lini qabul qilib, Shazam natijasini qaytaradi."""
+        import aiohttp
+        with open(path, "rb") as f:
+            data = f.read()
+        params = self._build_query()
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.post(
+                    self._URL,
+                    params=params,
+                    data=data,
+                    headers=self._HEADERS,
+                    timeout=aiohttp.ClientTimeout(total=30),
+                ) as resp:
+                    return await resp.json(content_type=None)
+        except Exception as e:
+            logging.warning("Shazam so'rovida xato: %s", e)
+            return None
+
+
 shazam = Shazam()
 
 
@@ -762,9 +810,11 @@ def short_reason(e: Exception, uid: int | None = None) -> str:
 
 
 async def recognize(path: str):
-    func = getattr(shazam, "recognize", None) or shazam.recognize_song
-    out = await func(path)
-    track = (out or {}).get("track")
+    out = await shazam.recognize(path)
+    # shazam.com yangi formatda javob beradi: {"matches": [...], "track": {...}}
+    if not out:
+        return None
+    track = out.get("track")
     if not track:
         return None
     return track.get("subtitle", ""), track.get("title", "")
