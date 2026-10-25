@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Telegram music bot",
   "scripts": {
+    "start": "python bot.py",
     "build": "echo 'No build needed'"
   },
   "dependencies": {}

@@ -1504,11 +1504,40 @@ async def setup_bot(bot: Bot):
     await bot.delete_webhook(drop_pending_updates=True)
 
 
+async def start_health_check_server():
+    """Back4app va boshqa hostinglar health check portini tekshirganda javob berish uchun HTTP server."""
+    port_str = os.getenv("PORT") or "8080"
+    try:
+        from aiohttp import web
+
+        port = int(port_str)
+        app = web.Application()
+
+        async def ping_handler(request):
+            return web.Response(text="OK - Music Bot is running!")
+
+        app.router.add_get("/", ping_handler)
+        app.router.add_get("/health", ping_handler)
+
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, "0.0.0.0", port)
+        await site.start()
+        logging.info("Health check server 0.0.0.0:%d portda ishga tushdi", port)
+    except Exception as e:
+        logging.warning("Health check server ishga tushmadi (bot ishlashda davom etadi): %s", e)
+
+
 async def main():
-    if not TOKENS:
-        raise SystemExit("Token topilmadi! token.txt fayliga tokenlarni (har qatorga bittadan) yozing.")
+    await start_health_check_server()
+    tokens = _read_tokens() or TOKENS
+    if not tokens:
+        raise SystemExit(
+            "Token topilmadi! Server sozlamalarida (Environment Variables) BOT_TOKENS yoki BOT_TOKEN ni qo'ying, "
+            "yoki token.txt fayliga yozing."
+        )
     bots = []
-    for tok in TOKENS:
+    for tok in tokens:
         session = AiohttpSession(timeout=UPLOAD_TIMEOUT)
         bots.append(Bot(tok, session=session, default=DefaultBotProperties(parse_mode=ParseMode.HTML)))
     for b in bots:
