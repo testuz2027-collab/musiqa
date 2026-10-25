@@ -1,0 +1,9 @@
+{
+  "name": "musicbot",
+  "version": "1.0.0",
+  "description": "Telegram music bot",
+  "scripts": {
+    "build": "echo 'No build needed'"
+  },
+  "dependencies": {}
+}
